@@ -63,13 +63,26 @@ def test_scores_between_the_thresholds_neither_start_speech_nor_start_silence():
     assert segments_of(scores) == [approx(10 * 0.032 - 0.1, 60 * 0.032 + 0.1)]
 
 
-def test_once_silence_has_begun_only_a_score_at_the_start_threshold_stops_it():
-    # Silence begins at Frame 20; the 0.4 Frames after it keep counting as silence,
-    # so the segment ends as if they were silent. 0.5 (exactly the threshold) is speech.
-    scores = [SPEECH] * 20 + [SILENCE] + [0.4] * 20
-    assert segments_of(scores) == [approx(0.0, 20 * 0.032 + 0.1)]
+def test_scores_exactly_at_the_thresholds():
+    # 0.5 is speech (start is ">= 0.5"); 0.35 is not silence (silence is "below 0.35").
+    assert segments_of([SILENCE] * 5 + [0.5] * 20 + [SILENCE] * 20) == [approx(5 * 0.032 - 0.1, 25 * 0.032 + 0.1)]
+    assert segments_of([SPEECH] * 20 + [0.35] * 30, total_samples=50 * 512) == [approx(0.0, 50 * 0.032)]
 
+
+def test_only_a_score_below_the_end_threshold_can_close_a_segment():
+    # Silence begins at Frame 20. The 0.4 Frames after it don't reset it, but
+    # (as in Silero) they can't close the segment either: only a Frame below 0.35 can.
+    scores = [SPEECH] * 20 + [SILENCE] + [0.4] * 20
+    assert segments_of(scores, total_samples=41 * 512) == [approx(0.0, 41 * 0.032)]
+
+    # Speech comes back at Frame 41, so this is still one segment.
+    scores = [SPEECH] * 20 + [SILENCE] + [0.4] * 20 + [SPEECH] * 20 + [SILENCE] * 20
+    assert segments_of(scores) == [approx(0.0, 61 * 0.032 + 0.1)]
+
+
+def test_a_score_at_the_start_threshold_resets_the_silence():
     scores = [SPEECH] * 20 + [SILENCE] * 10 + [0.5] + [0.4] * 10 + [SILENCE] * 20
+
     assert segments_of(scores) == [approx(0.0, 41 * 0.032 + 0.1)]
 
 

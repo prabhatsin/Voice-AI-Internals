@@ -23,7 +23,7 @@ class Segment(NamedTuple):
     end: float
 
 
-def _samples(ms):
+def _ms_to_samples(ms):
     return SAMPLE_RATE * ms // 1000
 
 
@@ -31,14 +31,14 @@ class Segmenter:
     """One per stream. push() each Frame's score in order."""
 
     def __init__(self):
-        self._frame = 0  # index of the next Frame pushed
+        self._next_frame = 0
         self._start = None  # sample where the open Speech Segment began
         self._silence_start = None  # sample where silence began inside it
 
     def push(self, prob):
         """Take the next Frame's score; return a Segment if one just ended, else None."""
-        now = self._frame * FRAME_SIZE
-        self._frame += 1
+        now = self._next_frame * FRAME_SIZE
+        self._next_frame += 1
 
         if self._start is None:
             if prob >= START_THRESHOLD:
@@ -47,26 +47,32 @@ class Segmenter:
 
         if prob >= START_THRESHOLD:
             self._silence_start = None
-        elif prob < END_THRESHOLD and self._silence_start is None:
-            self._silence_start = now
-
-        if self._silence_start is None or now - self._silence_start < _samples(MIN_SILENCE_MS):
+        # As in Silero, only a silent Frame can close the Segment; one between
+        # the thresholds neither resets the silence nor ends it.
+        if prob >= END_THRESHOLD:
             return None
-        start, end = self._start, self._silence_start
-        self._start = self._silence_start = None
-        return self._kept(start, end)
+        if self._silence_start is None:
+            self._silence_start = now
+        if now - self._silence_start < _ms_to_samples(MIN_SILENCE_MS):
+            return None
+        end = self._silence_start
+        return self._padded_or_dropped(self._close(), end)
 
     def finish(self, total_samples):
         """End of stream after total_samples real samples: close a Segment still open."""
+        if self._start is None:
+            return None
+        return self._padded_or_dropped(self._close(), total_samples, stream_end=total_samples)
+
+    def _close(self):
+        """Forget the open Segment; return the sample it started at."""
         start = self._start
         self._start = self._silence_start = None
-        if start is None:
-            return None
-        return self._kept(start, total_samples, stream_end=total_samples)
+        return start
 
-    def _kept(self, start, end, stream_end=float("inf")):
+    def _padded_or_dropped(self, start, end, stream_end=float("inf")):
         """The padded Segment, or None if it is too short to count as speech."""
-        if end - start <= _samples(MIN_SPEECH_MS):
+        if end - start <= _ms_to_samples(MIN_SPEECH_MS):
             return None
-        pad = _samples(PAD_MS)
+        pad = _ms_to_samples(PAD_MS)
         return Segment(max(0, start - pad) / SAMPLE_RATE, min(stream_end, end + pad) / SAMPLE_RATE)

@@ -27,7 +27,7 @@ class Framer:
     def flush(self):
         """At end of stream: the leftover samples as one last Frame, padded with zeros.
 
-        Same as Silero's get_speech_timestamps does with a file's last partial chunk.
+        Same as Silero's get_speech_timestamps does with a file's last, partial Frame.
         """
         if len(self._buffer) == CONTEXT_SIZE:
             return []
