@@ -25,11 +25,19 @@ TEXT_PRIMARY = "#0b0b0b"
 TEXT_SECONDARY = "#52514e"
 GRID = "#e4e3df"
 SERIES = "#2a78d6"
+SILENCE = "#8a8984"
+SILENCE_BAND = "#efeeea"
 
 
 def frame_scores(audio):
     scorer = Scorer()
     return np.array([scorer.score(f) for f in Framer().push(audio)])
+
+
+def silent_runs(silent):
+    """(first, last + 1) Frame indexes of each run of silent Frames."""
+    edges = np.diff(np.concatenate([[0], silent.astype(int), [0]]))
+    return list(zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)))
 
 
 def plot(path, audio, probs):
@@ -48,14 +56,30 @@ def plot(path, audio, probs):
     )
     fig.suptitle(Path(path).name, color=TEXT_PRIMARY, x=0.01, ha="left", fontsize=12)
 
+    frame_seconds = FRAME_SIZE / SAMPLE_RATE
+    silent = probs < END_THRESHOLD
+    for first, last in silent_runs(silent):
+        for ax in (wave_ax, prob_ax):
+            ax.axvspan(first * frame_seconds, last * frame_seconds, color=SILENCE_BAND, linewidth=0)
+
+    # Samples after the last full Frame have no score; they take the last Frame's colour.
+    leftover = len(audio) - len(silent) * FRAME_SIZE
+    last_silent = bool(silent[-1]) if len(silent) else False
+    sample_silent = np.concatenate([np.repeat(silent, FRAME_SIZE), np.full(leftover, last_silent)])
     t = np.arange(len(audio)) / SAMPLE_RATE
-    wave_ax.plot(t, audio, color=SERIES, linewidth=0.6)
+    wave_ax.plot(t, np.where(sample_silent, np.nan, audio), color=SERIES, linewidth=0.6, label="speech")
+    wave_ax.plot(t, np.where(sample_silent, audio, np.nan), color=SILENCE, linewidth=0.6, label="silence (< 0.35)")
     wave_ax.set_ylim(-1, 1)
     wave_ax.set_ylabel("Amplitude")
+    legend = wave_ax.legend(loc="upper right", frameon=False, ncols=2, labelcolor=TEXT_SECONDARY)
+    for handle in legend.legend_handles:
+        handle.set_linewidth(3)
 
-    # Each score covers its Frame, so draw it as a step held for 32 ms.
-    frame_starts = np.arange(len(probs)) * FRAME_SIZE / SAMPLE_RATE
+    # Each score covers its Frame, so draw it as a step held for 32 ms; silent Frames redrawn in grey.
+    frame_starts = np.arange(len(probs)) * frame_seconds
     prob_ax.step(frame_starts, probs, where="post", color=SERIES, linewidth=2)
+    prob_ax.hlines(probs[silent], frame_starts[silent], frame_starts[silent] + frame_seconds,
+                   color=SILENCE, linewidth=2, zorder=3)
     for y, label in ((START_THRESHOLD, "start 0.5"), (END_THRESHOLD, "end 0.35")):
         prob_ax.axhline(y, color=TEXT_SECONDARY, linewidth=1, linestyle="--")
         prob_ax.annotate(label, (1, y), xycoords=("axes fraction", "data"), xytext=(4, 0),
