@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.collections import LineCollection
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -25,8 +26,8 @@ TEXT_PRIMARY = "#0b0b0b"
 TEXT_SECONDARY = "#52514e"
 GRID = "#e4e3df"
 SERIES = "#2a78d6"
-SILENCE = "#8a8984"
-SILENCE_BAND = "#efeeea"
+SILENCE = "#eb6834"
+SILENCE_BAND = "#fbe6dc"
 
 
 def frame_scores(audio):
@@ -68,18 +69,21 @@ def plot(path, audio, probs):
     sample_silent = np.concatenate([np.repeat(silent, FRAME_SIZE), np.full(leftover, last_silent)])
     t = np.arange(len(audio)) / SAMPLE_RATE
     wave_ax.plot(t, np.where(sample_silent, np.nan, audio), color=SERIES, linewidth=0.6, label="speech")
-    wave_ax.plot(t, np.where(sample_silent, audio, np.nan), color=SILENCE, linewidth=0.6, label="silence (< 0.35)")
+    wave_ax.plot(t, np.where(sample_silent, audio, np.nan), color=SILENCE, linewidth=1.2, label="silence (< 0.35)")
     wave_ax.set_ylim(-1, 1)
     wave_ax.set_ylabel("Amplitude")
     legend = wave_ax.legend(loc="upper right", frameon=False, ncols=2, labelcolor=TEXT_SECONDARY)
     for handle in legend.legend_handles:
         handle.set_linewidth(3)
 
-    # Each score covers its Frame, so draw it as a step held for 32 ms; silent Frames redrawn in grey.
+    # Each score covers its Frame, so draw it as a step held for 32 ms. A silent Frame's
+    # flat part, and the edges going into and out of it, are drawn in the silence colour.
     frame_starts = np.arange(len(probs)) * frame_seconds
-    prob_ax.step(frame_starts, probs, where="post", color=SERIES, linewidth=2)
-    prob_ax.hlines(probs[silent], frame_starts[silent], frame_starts[silent] + frame_seconds,
-                   color=SILENCE, linewidth=2, zorder=3)
+    flats = [[(x, p), (x + frame_seconds, p)] for x, p in zip(frame_starts, probs)]
+    edges = [[(x, a), (x, b)] for x, a, b in zip(frame_starts[1:], probs[:-1], probs[1:])]
+    edge_silent = silent[:-1] | silent[1:]
+    colours = [SILENCE if s else SERIES for s in np.concatenate([silent, edge_silent])]
+    prob_ax.add_collection(LineCollection(flats + edges, colors=colours, linewidths=2, capstyle="round"))
     for y, label in ((START_THRESHOLD, "start 0.5"), (END_THRESHOLD, "end 0.35")):
         prob_ax.axhline(y, color=TEXT_SECONDARY, linewidth=1, linestyle="--")
         prob_ax.annotate(label, (1, y), xycoords=("axes fraction", "data"), xytext=(4, 0),
