@@ -39,3 +39,21 @@ def test_pushing_in_pieces_gives_the_same_frames_as_one_push():
 
     np.testing.assert_array_equal(in_pieces, Framer().push(audio))
     assert len(in_pieces) == 5000 // 512
+
+
+def test_flush_pads_the_leftover_samples_into_one_last_frame_with_zeros():
+    framer = Framer()
+    framer.push(ramp(1100))  # 2 full Frames, 76 samples left over
+
+    last = framer.flush()
+
+    assert len(last) == 1
+    np.testing.assert_array_equal(last[0], np.concatenate([ramp(64, 960), ramp(76, 1024), np.zeros(436)]))
+
+
+def test_flush_gives_nothing_when_no_samples_are_left_over():
+    framer = Framer()
+    framer.push(ramp(1024))
+
+    assert framer.flush() == []
+    assert Framer().flush() == []

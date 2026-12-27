@@ -21,7 +21,8 @@ def main(argv=None):
         return 2
 
     scorer = Scorer()
-    for i, frame in enumerate(Framer().push(audio)):
+    framer = Framer()
+    for i, frame in enumerate(framer.push(audio) + framer.flush()):
         print(f"{i * FRAME_SIZE / SAMPLE_RATE:7.3f}s  {scorer.score(frame):.3f}")
     return 0
 

@@ -32,7 +32,8 @@ SILENCE_BAND = "#fbe6dc"
 
 def frame_scores(audio):
     scorer = Scorer()
-    return np.array([scorer.score(f) for f in Framer().push(audio)])
+    framer = Framer()
+    return np.array([scorer.score(f) for f in framer.push(audio) + framer.flush()])
 
 
 def silent_runs(silent):

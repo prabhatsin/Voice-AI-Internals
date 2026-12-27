@@ -23,3 +23,15 @@ class Framer:
             frames.append(self._buffer[: CONTEXT_SIZE + FRAME_SIZE].copy())
             self._buffer = self._buffer[FRAME_SIZE:]
         return frames
+
+    def flush(self):
+        """At end of stream: the leftover samples as one last Frame, padded with zeros.
+
+        Same as Silero's get_speech_timestamps does with a file's last partial chunk.
+        """
+        if len(self._buffer) == CONTEXT_SIZE:
+            return []
+        frame = np.zeros(CONTEXT_SIZE + FRAME_SIZE, dtype=np.float32)
+        frame[: len(self._buffer)] = self._buffer
+        self._buffer = self._buffer[-CONTEXT_SIZE:]
+        return [frame]
