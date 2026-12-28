@@ -5,14 +5,14 @@ Frame i starts at i * 0.032 s. Expected times are worked out by hand from SPEC.m
 
 import pytest
 
-from vad.segmenter import Segment, Segmenter
+from vad.segmenter import Segment, Segmenter, Started
 
 SPEECH, SILENCE = 0.9, 0.0
 
 
 def segments_of(scores, total_samples=None):
     segmenter = Segmenter()
-    found = [s for s in map(segmenter.push, scores) if s is not None]
+    found = [s for s in map(segmenter.push, scores) if isinstance(s, Segment)]
     if total_samples is not None:
         found += [s for s in [segmenter.finish(total_samples)] if s is not None]
     return found
@@ -35,7 +35,7 @@ def test_speech_end_is_known_after_500_ms_of_silence_but_reported_when_silence_b
     segmenter = Segmenter()
     results = [segmenter.push(p) for p in [SPEECH] * 30 + [SILENCE] * 30]
 
-    assert [i for i, s in enumerate(results) if s is not None] == [46]
+    assert [i for i, s in enumerate(results) if isinstance(s, Segment)] == [46]
     assert results[46] == approx(0.0, 0.96 + 0.1)  # start clamped to 0
 
 
@@ -118,3 +118,47 @@ def test_finish_with_nothing_open_returns_nothing():
     scores = [SPEECH] * 20 + [SILENCE] * 20  # segment already ended at Frame 36
 
     assert segments_of(scores, total_samples=40 * 512) == [approx(0.0, 20 * 0.032 + 0.1)]
+
+
+# "speech started" (Version 2): reported once, when a Frame scoring 0.5 or more
+# takes the open segment past 250 ms, measured to the end of that Frame.
+
+
+def started_frames(scores):
+    segmenter = Segmenter()
+    return [(i, e) for i, e in enumerate(map(segmenter.push, scores)) if isinstance(e, Started)]
+
+
+def test_started_is_reported_on_the_speech_frame_that_passes_250_ms():
+    # Speech from Frame 10. Frame 17 ends 8 Frames (256 ms) after the start; Frame 16 ends at 224 ms.
+    scores = [SILENCE] * 10 + [SPEECH] * 20 + [SILENCE] * 20
+
+    assert started_frames(scores) == [(17, Started(pytest.approx(10 * 0.032 - 0.1)))]
+
+
+def test_a_100_ms_burst_followed_by_silence_reports_no_start():
+    scores = [SILENCE] * 10 + [SPEECH] * 3 + [SILENCE] * 30
+
+    assert started_frames(scores) == []
+
+
+def test_silence_inside_a_segment_never_reports_a_start():
+    # 5 speech Frames (160 ms), then a 6-Frame pause that would carry it past
+    # 250 ms: no start until speech comes back at Frame 11.
+    scores = [SPEECH] * 5 + [SILENCE] * 6 + [SPEECH] * 3 + [SILENCE] * 20
+
+    assert [i for i, _ in started_frames(scores)] == [11]
+
+
+def test_scores_between_the_thresholds_never_report_a_start():
+    # 0.4 keeps the segment open, and it is kept in the end, but nothing announced it.
+    scores = [SPEECH] * 3 + [0.4] * 20 + [SILENCE] * 20
+
+    assert started_frames(scores) == []
+    assert segments_of(scores) == [approx(0.0, 23 * 0.032 + 0.1)]
+
+
+def test_start_is_reported_once_per_segment():
+    scores = ([SPEECH] * 20 + [SILENCE] * 20) * 2
+
+    assert [i for i, _ in started_frames(scores)] == [7, 47]

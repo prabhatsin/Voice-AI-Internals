@@ -23,6 +23,12 @@ class Segment(NamedTuple):
     end: float
 
 
+class Started(NamedTuple):
+    """An open Speech Segment has become long enough to count: its padded start, in seconds."""
+
+    start: float
+
+
 def _ms_to_samples(ms):
     return SAMPLE_RATE * ms // 1000
 
@@ -34,9 +40,15 @@ class Segmenter:
         self._next_frame = 0
         self._start = None  # sample where the open Speech Segment began
         self._silence_start = None  # sample where silence began inside it
+        self._announced = False  # whether Started was returned for the open Segment
 
     def push(self, prob):
-        """Take the next Frame's score; return a Segment if one just ended, else None."""
+        """Take the next Frame's score.
+
+        Returns a Segment if one just ended, Started if a Frame scoring at least
+        the start threshold just took the open Segment past the minimum speech,
+        else None.
+        """
         now = self._next_frame * FRAME_SIZE
         self._next_frame += 1
 
@@ -47,6 +59,9 @@ class Segmenter:
 
         if prob >= START_THRESHOLD:
             self._silence_start = None
+            if not self._announced and now + FRAME_SIZE - self._start > _ms_to_samples(MIN_SPEECH_MS):
+                self._announced = True
+                return Started(self._padded_start(self._start))
         # As in Silero, only a silent Frame can close the Segment; one between
         # the thresholds neither resets the silence nor ends it.
         if prob >= END_THRESHOLD:
@@ -68,11 +83,16 @@ class Segmenter:
         """Forget the open Segment; return the sample it started at."""
         start = self._start
         self._start = self._silence_start = None
+        self._announced = False
         return start
 
     def _padded_or_dropped(self, start, end, stream_end=float("inf")):
         """The padded Segment, or None if it is too short to count as speech."""
         if end - start <= _ms_to_samples(MIN_SPEECH_MS):
             return None
-        pad = _ms_to_samples(PAD_MS)
-        return Segment(max(0, start - pad) / SAMPLE_RATE, min(stream_end, end + pad) / SAMPLE_RATE)
+        end = min(stream_end, end + _ms_to_samples(PAD_MS))
+        return Segment(self._padded_start(start), end / SAMPLE_RATE)
+
+    @staticmethod
+    def _padded_start(start):
+        return max(0, start - _ms_to_samples(PAD_MS)) / SAMPLE_RATE

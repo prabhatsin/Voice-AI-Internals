@@ -1,8 +1,8 @@
 # VAD
 
-Finds where people speak in a WAV file. You give it a 16 kHz mono WAV, and it prints the start and end time of each stretch of speech (a Speech Segment), in seconds.
+Finds where people speak in a WAV file or, live, from the microphone. You give it a 16 kHz mono WAV, and it prints the start and end time of each stretch of speech (a Speech Segment), in seconds. With `--mic` it prints "speech started" and "speech ended" as they happen.
 
-It uses the Silero VAD v5 model (the pinned file `models/silero_vad_v5.1.2.onnx`), run with onnxruntime on the CPU. It does not need torch. Audio is read in Frames of 512 samples (32 ms), the same way live microphone audio will be read later.
+It uses the Silero VAD v5 model (the pinned file `models/silero_vad_v5.1.2.onnx`), run with onnxruntime on the CPU. It does not need torch. Audio is read in Frames of 512 samples (32 ms), the same way for a file and for the mic.
 
 See [SPEC.md](./SPEC.md) for the full rules and [GLOSSARY.md](./GLOSSARY.md) for the terms.
 
@@ -31,6 +31,19 @@ Only 16 kHz mono 16-bit WAV is accepted. Anything else is refused with the comma
 ```sh
 ffmpeg -i in.wav -ar 16000 -ac 1 out.wav
 ```
+
+### Live mic
+
+```sh
+uv run python -m vad --mic
+```
+
+```
+speech started 1.240
+speech ended 3.010
+```
+
+It reads the system's default mic (PortAudio must be installed) until you press Ctrl+C. Times are in seconds from when the mic opened, padded the same way as for a file. "speech started" prints once a Frame scoring 0.5 or more takes the speech past 250 ms, so short noises print nothing. If a segment ends without having been announced, for example when you press Ctrl+C, both lines print together. A file fed through the live code in small blocks gives exactly the same segments as `python -m vad file.wav`.
 
 ## Settings
 
@@ -86,5 +99,5 @@ Check B matches Silero to the sample on every clip, so the segment logic follows
 
 - **Coughs can count as speech.** The model scores a cough as speech, so it becomes a segment. Silero's own function does the same.
 - **Soft word endings can be cut early.** A fading ending, like the "-er" of "suffer", can end the segment up to about 200 ms before the sound really stops. The speech-starting-in-the-first-50-ms clip passes Check A with only 2 ms to spare because of this.
-- **Files only.** There is no live microphone input yet, and no echo cancellation, so it is tested as if the user wears headphones.
+- **No echo cancellation.** It is tested as if the user wears headphones; the agent's own voice from a speaker would count as speech.
 - **Speech End is not end of turn.** A Speech End only means speech stopped. For now the agent treats it as the end of the user's turn.
