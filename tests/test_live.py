@@ -76,6 +76,11 @@ SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 WAVS = sorted((SAMPLES / "clips").glob("*.wav")) + [SAMPLES / "test.wav"]
 
 
+def test_the_clips_are_built():
+    if not WAVS[:-1]:
+        pytest.skip("no clips in samples/clips: run scripts/check_vad.py to build them")
+
+
 def mic_blocks(audio):
     """Uneven blocks of the sizes a mic callback might hand over (10 ms to 64 ms)."""
     sizes = itertools.cycle([160, 480, 1024, 333, 512, 800])
@@ -88,8 +93,7 @@ def mic_blocks(audio):
 
 @pytest.mark.parametrize("path", WAVS, ids=lambda p: p.name)
 def test_a_wav_fed_in_mic_sized_blocks_gives_the_same_segments_as_the_file(path):
-    if not path.exists():
-        pytest.skip(f"{path} not built (run scripts/check_vad.py)")
+    assert path.exists(), f"{path} is missing (as for Check B)"
     audio = read_wav(path)
 
     session = LiveSession()
