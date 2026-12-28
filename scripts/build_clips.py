@@ -42,7 +42,7 @@ SPEECH_DBFS = -20  # every speech piece is scaled to this RMS
 TRIM_DB = 35  # 10 ms blocks this far below the loudest block count as silence
 MAX_INNER_PAUSE_S = 0.15  # a sentence with a longer quiet gap inside is not used
 LEAD_IN_DB = 20  # clip 9: speech this close to its loudest block must come within...
-LEAD_IN_S = 0.05  # ...this long of its start, so the true start is a clear onset
+LEAD_IN_S = 0.05  # ...this long of its start, so the true start is clear
 BLOCK = SAMPLE_RATE // 100  # 10 ms
 
 
@@ -78,11 +78,11 @@ def decode(path):
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768
 
 
-def loud_blocks(audio):
-    """True for each 10 ms block within TRIM_DB of the loudest block."""
+def loud_blocks(audio, within_db=TRIM_DB):
+    """True for each 10 ms block within within_db of the loudest block."""
     blocks = audio[: len(audio) // BLOCK * BLOCK].reshape(-1, BLOCK)
     db = 10 * np.log10(np.mean(blocks**2, axis=1) + 1e-12)
-    return db > db.max() - TRIM_DB
+    return db > db.max() - within_db
 
 
 def trim(audio):
@@ -112,9 +112,7 @@ def starts_loud(piece):
     Judged by energy alone: a 10 ms block within LEAD_IN_DB of the loudest comes
     within the first LEAD_IN_S.
     """
-    blocks = piece[: len(piece) // BLOCK * BLOCK].reshape(-1, BLOCK)
-    db = 10 * np.log10(np.mean(blocks**2, axis=1) + 1e-12)
-    return bool(np.any(db[: round(LEAD_IN_S * SAMPLE_RATE / BLOCK)] > db.max() - LEAD_IN_DB))
+    return bool(np.any(loud_blocks(piece, LEAD_IN_DB)[: round(LEAD_IN_S * SAMPLE_RATE / BLOCK)]))
 
 
 def at_level(piece):
@@ -163,17 +161,25 @@ def haan_piece():
     return at_level(trim(decode(wav))), "piper/hi_IN-pratham-medium: हाँ"
 
 
+class Pause(float):
+    """Seconds of silence inside one stretch of speech: the pieces either side are one."""
+
+
 def build(name, parts):
     """Join parts into one clip plus faint noise.
 
-    parts is a list of seconds of silence (float) and speech pieces (arrays). Returns
-    the audio and the true (start, end) of each speech piece, in samples.
+    parts is a list of seconds of silence (float or Pause) and speech pieces (arrays).
+    Returns the audio and the true (start, end) of each stretch of speech, in samples.
     """
     audio, speech = [], []
     at = 0
+    joins = False
     for part in parts:
         if isinstance(part, float):
+            joins = isinstance(part, Pause)
             part = np.zeros(round(part * SAMPLE_RATE), dtype=np.float32)
+        elif joins and speech:
+            speech[-1] = (speech[-1][0], at + len(part))
         else:
             speech.append((at, at + len(part)))
         audio.append(part)
@@ -214,7 +220,7 @@ def main():
     (s7a, s7a_src), (s7b, s7b_src) = by_speaker[pair_a][:2]
     (s8a, s8a_src), (s8b, s8b_src) = by_speaker[pair_b][:2]
     (s6, s6_src), (s10, s10_src) = by_speaker[rest[0]][0], by_speaker[rest[2]][0]
-    # Clip 9 needs a sentence whose true start is a clear onset, picked by energy.
+    # Clip 9 needs a sentence whose true start is clear, picked by energy.
     s9, s9_src = next(p for s in [rest[1], *rest[3:]] for p in by_speaker[s] if starts_loud(p[0]))
 
     # Clip 9 is cut off mid-speech: at a loud block 60% of the way through the sentence.
@@ -228,15 +234,13 @@ def main():
         "04_haan": ([1.0, haan, 1.0], [haan_src]),
         "06_sentence": ([1.0, s6, 1.0], [s6_src]),
         # Two sentences 300 ms apart stand in for one sentence with a 300 ms pause.
-        "07_sentence_300ms_pause": ([1.0, s7a, 0.3, s7b, 1.0], [s7a_src, s7b_src]),
+        "07_sentence_300ms_pause": ([1.0, s7a, Pause(0.3), s7b, 1.0], [s7a_src, s7b_src]),
         "08_two_sentences_1s_apart": ([1.0, s8a, 1.0, s8b, 1.0], [s8a_src, s8b_src]),
         "09_cut_off_at_end": ([1.0, s9[:cut]], [s9_src]),
         "10_starts_in_first_50ms": ([0.03, s10, 1.0], [s10_src]),
     }
     for name, (parts, sources) in clips.items():
         audio, speech = build(name, parts)
-        if name.startswith("07"):
-            speech = [(speech[0][0], speech[1][1])]  # one stretch of speech with a pause in it
         save(name, audio, speech, sources)
 
     for name, file in ESC50_CLIPS.items():

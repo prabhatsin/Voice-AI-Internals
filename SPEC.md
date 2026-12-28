@@ -12,7 +12,7 @@ Terms (Frame, Speech Segment, Speech Start, Speech End, User Turn) are defined i
 ## Runtime
 
 - Silero VAD v5 ONNX model, run with **onnxruntime** on CPU, one thread, one session per stream. The VAD must not depend on torch.
-- Pin the `.onnx` model file version in the repo. Test-only dependencies: `silero-vad`, `torch`.
+- Pin the `.onnx` model file version in the repo. Test-only dependencies: `silero-vad`, `torch` (and `torchaudio`, which silero-vad imports).
 
 ## Input
 
@@ -56,6 +56,7 @@ Nothing is recorded or labelled by hand. `scripts/build_clips.py` builds every c
 - "yes" and "no" from Google's mini_speech_commands; sentences from Mini LibriSpeech dev-clean-2 (short ones with no long pauses inside); "haan" from Piper Hindi TTS; cough and keyboard from ESC-50.
 - Each piece of speech is trimmed at its edges by energy (not with Silero), then joined with exact silences and faint background noise.
 - The true start and end of the speech in each clip is saved as JSON next to it.
+- Clip 7 is two sentences from one speaker joined by exactly 300 ms of silence, standing in for one sentence with a pause (real pauses inside a sentence can't be timed without word alignments).
 
 | # | Clip | Expected |
 |---|---|---|

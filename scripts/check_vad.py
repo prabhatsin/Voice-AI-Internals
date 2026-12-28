@@ -95,6 +95,9 @@ def main():
     rows = []
     failed = False
 
+    if not TEST_WAV.exists():
+        rows.append((TEST_WAV.name, "B silero", "-", "file missing", "FAIL"))
+        failed = True
     clips = sorted(build_clips.CLIPS.glob("*.wav"))
     for wav in clips + ([TEST_WAV] if TEST_WAV.exists() else []):
         audio = read_wav(wav)
@@ -128,7 +131,10 @@ def main():
 
 def print_table(header, rows):
     widths = [max(len(str(r[i])) for r in [header, *rows]) for i in range(len(header))]
-    line = lambda r: "  ".join(str(c).ljust(w) for c, w in zip(r, widths))  # noqa: E731
+
+    def line(row):
+        return "  ".join(str(c).ljust(w) for c, w in zip(row, widths))
+
     print(line(header))
     print("  ".join("-" * w for w in widths))
     for r in rows:
