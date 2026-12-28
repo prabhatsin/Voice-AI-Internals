@@ -64,10 +64,8 @@ def plot(path, audio, probs):
         for ax in (wave_ax, prob_ax):
             ax.axvspan(first * frame_seconds, last * frame_seconds, color=SILENCE_BAND, linewidth=0)
 
-    # Samples after the last full Frame have no score; they take the last Frame's colour.
-    leftover = len(audio) - len(silent) * FRAME_SIZE
-    last_silent = bool(silent[-1]) if len(silent) else False
-    sample_silent = np.concatenate([np.repeat(silent, FRAME_SIZE), np.full(leftover, last_silent)])
+    # The last Frame may be only partly real audio (padded by flush), so cut at the file's end.
+    sample_silent = np.repeat(silent, FRAME_SIZE)[: len(audio)]
     t = np.arange(len(audio)) / SAMPLE_RATE
     wave_ax.plot(t, np.where(sample_silent, np.nan, audio), color=SERIES, linewidth=0.6, label="speech")
     wave_ax.plot(t, np.where(sample_silent, audio, np.nan), color=SILENCE, linewidth=1.2, label="silence (< 0.35)")
