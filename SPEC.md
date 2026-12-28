@@ -1,12 +1,12 @@
-# Silero VAD — Version 1 Spec
+# Silero VAD — Spec (Versions 1 and 2)
 
 Terms (Frame, Speech Segment, Speech Start, Speech End, User Turn) are defined in [GLOSSARY.md](./GLOSSARY.md).
 
 ## Scope
 
 - **V1:** one WAV file in, a list of Speech Segment start and end times out.
-- **Later (live mic):** audio conversion, padded segment audio for ASR, and SpeechStarted/SpeechEnded events.
-- **Not in v1:** echo cancellation and a barge-in / `agent_speaking` flag. V1 is tested with headphones.
+- **V2 (live mic):** the terminal prints "speech started" and "speech ended" as they happen. See [Version 2 — Live mic](#version-2--live-mic).
+- **Later:** audio conversion, padded segment audio for ASR, echo cancellation and a barge-in / `agent_speaking` flag. V1 and V2 are tested with headphones.
 - **Speech End** only means speech stopped. For now the agent treats it as the end of a **User Turn**.
 
 ## Runtime
@@ -98,3 +98,53 @@ Clips 2–4 check that the 250 ms minimum speech doesn't drop short answers.
 ### On a mismatch
 
 Show the difference first. Don't change any logic until it has been reviewed.
+
+## Version 2 — Live mic
+
+### Command
+
+- `python -m vad --mic` reads the system's default mic. There is no option to choose a device.
+- Audio is read with `sounddevice` (on top of PortAudio) as 16 kHz mono. If the mic can't give that, the program refuses to start with a clear message, the same way a wrong WAV is refused.
+- The model never runs inside the `sounddevice` callback. The callback only puts each block of audio in a queue; the main loop takes blocks from the queue and scores them.
+- A new Scorer (fresh model state) is used for each mic session. The Framer and Scorer are reused unchanged.
+
+### Output
+
+One plain line per event on stdout, times in seconds from when the mic opened, rounded to 3 decimals:
+
+```
+speech started 1.240
+speech ended 3.010
+```
+
+- **speech started** prints only when a Frame scoring 0.5 or more takes the open Speech Segment past the 250 ms minimum speech (measured from the Speech Start to the end of that Frame). Time spent in silence never triggers it: a 100 ms burst followed by silence prints nothing. The time printed is the padded **Speech Start**, not the moment it was printed.
+- Because of this, every "started" is followed by an "ended", and short noises (a click, a short cough) print nothing. A longer cough can still count as speech, as in V1 (see the cough clip in the V1 results).
+- **speech ended** uses the same rules and padding as V1.
+- If a Speech Segment ends that was never announced, both lines are printed together, so the live output always matches the WAV output. This happens when the session stops (see [Stopping](#stopping)) and also when speech carries on only with scores between 0.35 and 0.5, which keep a segment open without announcing it.
+- Times are worked out by counting samples, exactly as for a file.
+- Every line is flushed as soon as it is printed.
+
+### Segmenter change
+
+- The Segmenter must also report the moment a Frame scoring 0.5 or more takes an open Speech Segment past the minimum speech, so "started" can be printed. Today it only reports when a segment ends.
+- Its rules don't change, so V1's output and Checks A and B stay the same.
+
+### Stopping
+
+- Ctrl+C stops the program. Audio already queued is scored, then the session is finished exactly like the end of a file: the leftover partial Frame is scored and the Segmenter's `finish()` closes any open Speech Segment at the time Ctrl+C was pressed.
+- If "speech started" was printed, `speech ended <time>` follows. If `finish()` returns a Speech Segment that was never announced, both `speech started` and `speech ended` are printed, so the live and WAV results still match. The last, zero-padded Frame never announces a segment by itself, because `finish()` may still drop it as too short.
+- Then the program exits cleanly with no traceback.
+
+### Dropped audio
+
+- If `sounddevice` reports that audio was dropped, print a one-line warning to stderr and keep going. Times are not corrected.
+
+### Testing
+
+- **Automated:** feed every built clip and `samples/test.wav` to the live code in mic-sized blocks. The Speech Segments it reports must be identical to what `python -m vad file.wav` finds.
+- **Automated:** a 100 ms burst followed by silence prints nothing; silence after speech never triggers "speech started"; a segment that `finish()` returns without having been announced prints both lines.
+- **Manual:** say a few sentences into the headset and check the printed lines look right.
+
+### Not in V2
+
+Audio conversion, saving segment audio for ASR, echo cancellation, barge-in, and choosing a device.

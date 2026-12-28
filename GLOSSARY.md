@@ -17,7 +17,7 @@ A stretch of audio, between a **Speech Start** and a **Speech End**, that the VA
 _Avoid_: Utterance, turn, chunk
 
 **Speech Start**:
-The moment a **Speech Segment** begins.
+The moment a **Speech Segment** begins, not the later moment the VAD becomes sure of it.
 _Avoid_: Onset, trigger
 
 **Speech End**:
