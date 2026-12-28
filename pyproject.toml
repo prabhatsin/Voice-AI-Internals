@@ -12,6 +12,21 @@ dev = [
     "matplotlib>=3.11.2",
     "pytest>=9.2.0",
 ]
+# Only for Check B (scripts/check_vad.py); the VAD itself must not need torch.
+test = [
+    "silero-vad==5.1.2",
+    "torch",
+    "torchaudio",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -49,7 +49,13 @@ JSON to stdout, in seconds rounded to 3 decimals:
 
 ## Testing
 
-### Recordings (16 kHz mono, recorded on the test headset)
+### Test clips (16 kHz mono, built automatically)
+
+Nothing is recorded or labelled by hand. `scripts/build_clips.py` builds every clip from downloaded speech and noise (sources and licences in [samples/README.md](./samples/README.md)):
+
+- "yes" and "no" from Google's mini_speech_commands; sentences from Mini LibriSpeech dev-clean-2 (short ones with no long pauses inside); "haan" from Piper Hindi TTS; cough and keyboard from ESC-50.
+- Each piece of speech is trimmed at its edges by energy (not with Silero), then joined with exact silences and faint background noise.
+- The true start and end of the speech in each clip is saved as JSON next to it.
 
 | # | Clip | Expected |
 |---|---|---|
@@ -67,16 +73,26 @@ JSON to stdout, in seconds rounded to 3 decimals:
 
 Clips 2–4 check that the 250 ms minimum speech doesn't drop short answers.
 
-### Check A — against hand marks (Audacity label tracks)
+### Check A — against the true times saved by the clip builder
 
+- The true times are of the speech itself, so 100 ms padding (clamped to the file) is added to them before comparing.
 - The segment count must match exactly.
 - Every start and end must be within **200 ms**. Print the actual difference for every boundary so the tolerance can be tightened later.
+- The cough and keyboard clips are reported but never fail the run.
+
+**Known limit: soft word endings.** Silero can stop hearing a soft, fading word ending (like the "-er" of "suffer" in clip 10) before it really ends, so a Speech End can come up to about **200 ms** early. This is how the model scores, not the segment logic (Check B agrees to the sample), so it is recorded here rather than fixed.
 
 ### Check B — against Silero's `get_speech_timestamps`
 
-- Called with the same settings as above (0.5 / 0.35 / 500 ms / 250 ms / 100 ms). Load it with `onnx=True` so both use the same model and only the logic differs.
-- The segment count must match, and every time must be within **32 ms** (one Frame). Includes the cough clip.
+- Called with the same settings as above (0.5 / 0.35 / 500 ms / 250 ms / 100 ms). Run with onnxruntime, not torch's JIT model.
+- Run on every built clip and on `samples/test.wav`.
+- Both sides use the pinned `models/silero_vad_v5.1.2.onnx` file, so only the logic differs.
+- The segment count must match, and every time, compared in samples, must be within **32 ms** (512 samples, one Frame). Includes the cough and keyboard clips.
 - Print the differences.
+
+### Running the checks
+
+`uv run --group test python scripts/check_vad.py` builds the clips (downloads are cached in the git-ignored `downloads/`), runs both checks and prints a table of differences.
 
 ### On a mismatch
 

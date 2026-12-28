@@ -1,3 +1,6 @@
 .venv/
 __pycache__/
 .pytest_cache/
+# Test-clip sources and the clips built from them: scripts/build_clips.py
+downloads/
+samples/clips/
