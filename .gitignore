@@ -4,3 +4,14 @@ __pycache__/
 # Test-clip sources and the clips built from them: scripts/build_clips.py
 downloads/
 samples/clips/
+# Voice recordings stay local (samples/test.wav is needed by Check B and the mic-block test)
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+# Secrets
+.env
+.env.*
+*.pem
+*.key
